@@ -257,6 +257,63 @@
         </div>
       </div>
 
+      <!-- 5-Second Cardio Logger & Optional GPX Drop-In -->
+      <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-slate-900">Cardio Log — Runs, Rides &amp; Walks</h2>
+              <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">100% Free · Offline-Safe</span>
+            </div>
+            <p class="mt-0.5 text-xs text-slate-500">Log your session in 5 seconds after using your phone stopwatch, or drop in a .gpx export anytime.</p>
+          </div>
+          <label class="cursor-pointer self-start rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 sm:self-auto">
+            + Import .gpx File
+            <input id="gpxFileInput" type="file" accept=".gpx" class="hidden" />
+          </label>
+        </div>
+
+        <!-- 5-Second Quick Form -->
+        <form id="cardioLogForm" class="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-12">
+          <select id="cardioType" class="col-span-1 sm:col-span-2 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-amber-500 focus:outline-none">
+            <option value="Run">Run</option>
+            <option value="Ride">Ride</option>
+            <option value="Walk">Walk</option>
+          </select>
+          <input id="cardioKm" type="number" step="0.1" min="0.1" max="300" placeholder="Distance (km)" required
+            class="col-span-1 sm:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-amber-500 focus:outline-none" />
+          <input id="cardioMins" type="number" step="0.5" min="1" max="600" placeholder="Time (min)" required
+            class="col-span-1 sm:col-span-2 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-amber-500 focus:outline-none" />
+          <input id="cardioNote" type="text" placeholder="Note (e.g. Sat Walk-Jog)"
+            class="col-span-1 sm:col-span-4 rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-amber-500 focus:outline-none" />
+          <button type="submit" class="col-span-2 sm:col-span-2 rounded-lg bg-amber-600 px-3 py-2 text-xs font-bold text-white hover:bg-amber-700">
+            Log (+40 XP)
+          </button>
+        </form>
+
+        <!-- 30-Day Totals -->
+        <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+            <p class="text-[11px] font-semibold text-slate-500">Total Run</p>
+            <p id="cardioRunKm" class="mt-0.5 text-lg font-extrabold text-orange-600">0 km</p>
+          </div>
+          <div class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+            <p class="text-[11px] font-semibold text-slate-500">Total Ride</p>
+            <p id="cardioRideKm" class="mt-0.5 text-lg font-extrabold text-amber-600">0 km</p>
+          </div>
+          <div class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+            <p class="text-[11px] font-semibold text-slate-500">Total Walk</p>
+            <p id="cardioWalkKm" class="mt-0.5 text-lg font-extrabold text-emerald-600">0 km</p>
+          </div>
+          <div class="rounded-xl border border-slate-100 bg-slate-50 p-3">
+            <p class="text-[11px] font-semibold text-slate-500">Sessions Logged</p>
+            <p id="cardioCount" class="mt-0.5 text-lg font-extrabold text-slate-900">0</p>
+          </div>
+        </div>
+
+        <div id="cardioActivitiesList" class="mt-3 space-y-2"></div>
+      </div>
+
       <!-- Level Tiers Strip -->
       <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
         <h2 class="text-base font-bold text-slate-900">Your Transformation Level Roadmap</h2>
@@ -761,6 +818,7 @@
         treatsThisWeek: 0,
         milestones: { weight: 62, pushups: 0, plank: 20, run: 5, splits: 45 },
         activeRoutineId: 'strengthA',
+        cardioLog: [],
         videoFilter: 'All'
       };
     }
@@ -1246,6 +1304,7 @@
       renderSchedule();
       renderWorkouts();
       renderDietAndHabits();
+      renderCardioLog();
       renderLibrary();
       saveState();
     }
@@ -1632,6 +1691,150 @@
           showToast('All data reset to Day 1.');
         }
       );
+    });
+
+    // ==================== 5-SECOND CARDIO LOGGER & GPX PARSER ====================
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = d => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function renderCardioLog() {
+      const logs = state.cardioLog || [];
+      let runKm = 0, rideKm = 0, walkKm = 0;
+      logs.forEach(item => {
+        const km = Number(item.km) || 0;
+        if (item.type === 'Run') runKm += km;
+        else if (item.type === 'Ride') rideKm += km;
+        else walkKm += km;
+      });
+      document.getElementById('cardioRunKm').textContent = `${runKm.toFixed(1)} km`;
+      document.getElementById('cardioRideKm').textContent = `${rideKm.toFixed(1)} km`;
+      document.getElementById('cardioWalkKm').textContent = `${walkKm.toFixed(1)} km`;
+      document.getElementById('cardioCount').textContent = `${logs.length}`;
+
+      const list = document.getElementById('cardioActivitiesList');
+      if (logs.length === 0) {
+        list.innerHTML = '<p class="text-xs text-slate-400 italic">No runs, rides, or walks logged yet. Add your first session above!</p>';
+        return;
+      }
+      list.innerHTML = logs.slice(0, 8).map((a, idx) => `
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">${a.type}</span>
+            <span class="font-bold text-slate-900">${a.name}</span>
+            <span class="text-slate-500">${a.date}</span>
+          </div>
+          <div class="flex items-center gap-3 font-semibold text-slate-700">
+            <span>${a.km} km</span>
+            <span>${a.mins} min</span>
+            ${a.pace ? `<span class="text-slate-500">${a.pace} min/km</span>` : ''}
+            <button type="button" data-remove-cardio="${idx}" class="text-slate-400 hover:text-rose-600 font-bold" title="Remove">×</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('cardioLogForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const type = document.getElementById('cardioType').value;
+      const km = parseFloat(document.getElementById('cardioKm').value);
+      const mins = parseFloat(document.getElementById('cardioMins').value);
+      const note = document.getElementById('cardioNote').value.trim() || `${type} Session`;
+      if (isNaN(km) || km <= 0 || isNaN(mins) || mins <= 0) return;
+
+      const pace = (mins / km).toFixed(2);
+      if (!state.cardioLog) state.cardioLog = [];
+      state.cardioLog.unshift({
+        date: new Date().toISOString().slice(0, 10),
+        type,
+        name: note,
+        km: Number(km.toFixed(2)),
+        mins: Number(mins.toFixed(1)),
+        pace
+      });
+      document.getElementById('cardioKm').value = '';
+      document.getElementById('cardioMins').value = '';
+      document.getElementById('cardioNote').value = '';
+      addXp(40);
+      renderAll();
+      showToast(`${type} logged (${km.toFixed(1)} km · ${pace} min/km)! +40 XP`);
+    });
+
+    document.getElementById('cardioActivitiesList').addEventListener('click', e => {
+      const btn = e.target.closest('[data-remove-cardio]');
+      if (!btn) return;
+      state.cardioLog.splice(Number(btn.dataset.removeCardio), 1);
+      renderAll();
+      showToast('Cardio entry removed.');
+    });
+
+    document.getElementById('gpxFileInput').addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parser = new DOMParser();
+          const xml = parser.parseFromString(ev.target.result, 'application/xml');
+          const pts = Array.from(xml.getElementsByTagName('trkpt'));
+          if (pts.length < 2) {
+            showToast('No GPS track points found in that .gpx file.');
+            return;
+          }
+          let totalKm = 0;
+          let firstTime = null, lastTime = null;
+          for (let i = 0; i < pts.length; i++) {
+            const lat = parseFloat(pts[i].getAttribute('lat'));
+            const lon = parseFloat(pts[i].getAttribute('lon'));
+            const tNode = pts[i].getElementsByTagName('time')[0];
+            if (tNode && tNode.textContent) {
+              const dt = new Date(tNode.textContent);
+              if (!isNaN(dt)) {
+                if (!firstTime) firstTime = dt;
+                lastTime = dt;
+              }
+            }
+            if (i > 0) {
+              const pLat = parseFloat(pts[i - 1].getAttribute('lat'));
+              const pLon = parseFloat(pts[i - 1].getAttribute('lon'));
+              if (!isNaN(lat) && !isNaN(lon) && !isNaN(pLat) && !isNaN(pLon)) {
+                totalKm += haversineKm(pLat, pLon, lat, lon);
+              }
+            }
+          }
+          const nameNode = xml.getElementsByTagName('name')[0];
+          const typeNode = xml.getElementsByTagName('type')[0];
+          const rawType = (typeNode?.textContent || '').toLowerCase();
+          const type = rawType.includes('cycl') || rawType.includes('ride') ? 'Ride' : rawType.includes('walk') ? 'Walk' : 'Run';
+          const mins = (firstTime && lastTime && lastTime > firstTime) ? ((lastTime - firstTime) / 60000) : Math.max(1, totalKm * 7);
+          const kmRounded = Number(totalKm.toFixed(2));
+          const minsRounded = Number(mins.toFixed(1));
+          const pace = kmRounded > 0 ? (minsRounded / kmRounded).toFixed(2) : null;
+          const dateStr = firstTime ? firstTime.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
+
+          if (!state.cardioLog) state.cardioLog = [];
+          state.cardioLog.unshift({
+            date: dateStr,
+            type,
+            name: (nameNode?.textContent || file.name.replace(/\.gpx$/i, '')).trim(),
+            km: kmRounded,
+            mins: minsRounded,
+            pace
+          });
+          addXp(40);
+          renderAll();
+          showToast(`Imported .gpx (${kmRounded} km · ${minsRounded} min)! +40 XP`);
+        } catch (err) {
+          showToast('Could not parse that .gpx file.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
     });
 
     // ==================== INIT ====================
